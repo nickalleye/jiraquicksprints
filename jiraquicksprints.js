@@ -16,40 +16,40 @@
 
         sprints: [
             {
-                number: 83,
-                label: '83 (december-26)',
-                displayName: 'MGS MS 83 30 Nov. - 25 Dec.',
-                id: 8756
+                number: 1,
+                label: '1 (january-27)',
+                displayName: 'Sprint 01',
+                id: 1111
             },
             {
-                number: 84,
-                label: '84 (january-27)',
-                displayName: 'MGS MS 84 28 Dec. - 29 Jan.',
-                id: 8948
+                number: 2,
+                label: '2 (february-27)',
+                displayName: 'Sprint 02',
+                id: 1112
             },
             {
-                number: 85,
-                label: '85 (february-27)',
-                displayName: 'MGS MS 85 01 Feb. - 26 Feb',
-                id: 9157
+                number: 3,
+                label: '3 (march-27)',
+                displayName: 'Sprint 03',
+                id: 1113
             },
             {
-                number: 86,
-                label: '86 (march-27)',
-                displayName: 'MGS MS 86 01 Mar. - 26 Mar.',
-                id: 9158
+                number: 4,
+                label: '4 (april-27)',
+                displayName: 'Sprint 04',
+                id: 1114
             },
             {
-                number: 87,
-                label: '87 (april-27)',
-                displayName: 'MGS MS 87 29 Mar. - 30 Apr.',
-                id: 9159
+                number: 5,
+                label: '5 (may-27)',
+                displayName: 'Sprint 05',
+                id: 1115
             },
             {
-                number: 88,
-                label: '88 (may-27)',
-                displayName: 'MGS MS 88 03 May - 28 May',
-                id: 9160
+                number: 6,
+                label: '6 (june-27)',
+                displayName: 'Sprint 06',
+                id: 1116
             }
         ]
     };
