@@ -1,8 +1,16 @@
 // ==UserScript==
 // @name         Jira Sprint Helper
-// @version      1.0
+// @version      1.6
 // @description  Sprint assignment and change streamlined
 // ==/UserScript==
+
+// Changelog:
+// 1.1 - Confirm sprint selections and scope interactions to visible Sprint controls.
+// 1.2 - Preserve opening the Jira edit dialog when the Sprint field is absent.
+// 1.3 - Find sprint options in the field's visible suggestion overlay.
+// 1.4 - Activate the field-local edit icon for populated Sprint values.
+// 1.5 - Restore the working field click path and allow a unique visible ID match.
+// 1.6 - Restore sprint-ID text matching and Jira REST fallback for changes.
 
 (function () {
     'use strict';
@@ -57,6 +65,20 @@
     const sleep = (ms) =>
         new Promise(resolve => setTimeout(resolve, ms));
 
+    function isVisible(element) {
+        if (!element || !element.isConnected) {
+            return false;
+        }
+
+        const style = window.getComputedStyle(element);
+
+        return (
+            style.display !== 'none' &&
+            style.visibility === 'visible' &&
+            element.getClientRects().length > 0
+        );
+    }
+
     function getSprintValueField() {
         return document.getElementById(
             `${CONFIG.sprintFieldId}-val`
@@ -85,11 +107,16 @@
 
         const sprintField = getSprintValueField();
 
+        if (!sprintField) {
+            return openIssueEditDialog();
+        }
+
         if (!isSprintFieldEmpty() && sprintField) {
 
-            const editIcon = sprintField.querySelector(
-                '.overlay-icon, .aui-iconfont-edit'
-            );
+            const editIcon =
+                sprintField.querySelector(
+                    '.overlay-icon, .aui-iconfont-edit'
+                );
 
             if (editIcon) {
                 editIcon.click();
@@ -100,17 +127,62 @@
             return true;
         }
 
-        const genericEditButton =
-            document.querySelector(
-                '.trigger-label, .edit-link, .edit-field'
-            );
+        const fieldContainer =
+            sprintField.closest(
+                `[data-field-id="${CONFIG.sprintFieldId}"], #${CONFIG.sprintFieldId}, .field-group`
+            ) ||
+            sprintField.parentElement;
 
-        if (genericEditButton) {
-            genericEditButton.click();
+        const editButton = fieldContainer &&
+            Array.from(
+                fieldContainer.querySelectorAll(
+                    '.trigger-label, .edit-link, .edit-field'
+                )
+            ).find(isVisible);
+
+        if (editButton) {
+            editButton.click();
+            return true;
+        }
+
+        if (isSprintFieldEmpty() && openIssueEditDialog()) {
+            return true;
+        }
+
+        if (isVisible(sprintField)) {
+            sprintField.click();
             return true;
         }
 
         return false;
+    }
+
+    function openIssueEditDialog() {
+        const issueEditButton =
+            Array.from(
+                document.querySelectorAll(
+                    '#edit-issue, .issueaction-edit'
+                )
+            ).find(isVisible);
+
+        if (isVisible(issueEditButton)) {
+            issueEditButton.click();
+            return true;
+        }
+
+        const genericEditButtons =
+            Array.from(
+                document.querySelectorAll(
+                    '.trigger-label, .edit-link, .edit-field'
+                )
+            ).filter(isVisible);
+
+        if (genericEditButtons.length !== 1) {
+            return false;
+        }
+
+        genericEditButtons[0].click();
+        return true;
     }
 
     function waitForInput(timeout = 5000) {
@@ -123,10 +195,7 @@
                 const field =
                     getSprintInputField();
 
-                if (
-                    field &&
-                    field.offsetParent !== null
-                ) {
+                if (isVisible(field)) {
                     clearInterval(timer);
                     resolve(true);
                 }
@@ -144,24 +213,68 @@
         });
     }
 
+    async function waitForSprintValue(
+        matchesSprint,
+        timeout = 3000,
+        includeInputValue = false
+    ) {
+        const started = Date.now();
+
+        while (Date.now() - started <= timeout) {
+            const field = getSprintValueField();
+            const input = getSprintInputField();
+
+            if (
+                field &&
+                matchesSprint(field.textContent || '')
+            ) {
+                return true;
+            }
+
+            if (
+                includeInputValue &&
+                input &&
+                matchesSprint(input.value || '')
+            ) {
+                return true;
+            }
+
+            await sleep(100);
+        }
+
+        return false;
+    }
+
+    function matchesSprintNumber(value, sprintNumber) {
+        return new RegExp(
+            `\\b0?${sprintNumber}\\b`
+        ).test(value);
+    }
+
     async function selectSprintByName(
-        sprintName
+        sprintName,
+        sprintNumber
     ) {
 
         const opened =
             await openSprintEditor();
 
         if (!opened) {
-            return false;
+            return null;
         }
 
-        await waitForInput();
+        const inputReady =
+            await waitForInput();
+
+        if (!inputReady) {
+            return null;
+        }
 
         const input =
             getSprintInputField();
 
-        if (!input) {
-            return false;
+        if (!isVisible(input)) {
+            return null;
         }
 
         input.focus();
@@ -188,7 +301,7 @@
         const suggestions =
             getSuggestionsContainer();
 
-        if (!suggestions) {
+        if (!isVisible(suggestions)) {
             return false;
         }
 
@@ -197,88 +310,152 @@
                 '[role="option"], .aui-ss-option, .suggestion, li'
             );
 
-        for (const option of options) {
+        const expectedName =
+            sprintName.toLowerCase();
 
-            if (
-                option.textContent.includes(
-                    sprintName
-                )
-            ) {
+        const option =
+            Array.from(options).find(item =>
+                isVisible(item) &&
+                item.textContent
+                    .trim()
+                    .toLowerCase()
+                    .includes(expectedName)
+            );
 
-                option.click();
-
-                await sleep(500);
-
-                input.dispatchEvent(
-                    new KeyboardEvent(
-                        'keydown',
-                        {
-                            key: 'Enter',
-                            code: 'Enter',
-                            keyCode: 13,
-                            which: 13,
-                            bubbles: true
-                        }
-                    )
-                );
-
-                return true;
-            }
+        if (!option) {
+            return false;
         }
 
-        return false;
+        option.click();
+
+        await sleep(500);
+
+        input.dispatchEvent(
+            new KeyboardEvent(
+                'keydown',
+                {
+                    key: 'Enter',
+                    code: 'Enter',
+                    keyCode: 13,
+                    which: 13,
+                    bubbles: true
+                }
+            )
+        );
+
+        const expectedText =
+            sprintName.toLowerCase();
+
+        return await waitForSprintValue(
+            value => (
+                value.toLowerCase().includes(expectedText) ||
+                matchesSprintNumber(value, sprintNumber)
+            )
+        );
     }
 
     async function waitForDialog() {
 
         for (let i = 0; i < 50; i++) {
 
-            const dialog =
-                document.querySelector(
-                    '[role="dialog"], .aui-dialog, .dialog'
-                );
+            const dialogs =
+                Array.from(
+                    document.querySelectorAll(
+                        '[role="dialog"], .aui-dialog, .dialog, [class*="sprint-selector"]'
+                    )
+                ).filter(isVisible);
 
-            if (
-                dialog &&
-                dialog.offsetParent !== null
-            ) {
+            if (dialogs.length) {
                 await sleep(500);
-                return true;
+                return dialogs;
             }
 
             await sleep(100);
         }
 
+        return null;
+    }
+
+    async function waitForDialogClose(timeout = 5000) {
+        const started = Date.now();
+
+        while (Date.now() - started <= timeout) {
+            const dialog = Array.from(
+                document.querySelectorAll(
+                    '[role="dialog"], .aui-dialog, .dialog, [class*="sprint-selector"]'
+                )
+            ).find(isVisible);
+
+            if (!dialog) {
+                return true;
+            }
+
+            await sleep(200);
+        }
+
         return false;
     }
 
-    async function findSprintById(id) {
+    async function findSprintById(id, dialogs) {
+        const containers = dialogs.slice();
+        const suggestions = getSuggestionsContainer();
+
+        if (isVisible(suggestions) && !containers.includes(suggestions)) {
+            containers.push(suggestions);
+        }
 
         for (let i = 0; i < 20; i++) {
 
-            let match =
-                document.querySelector(
-                    `[data-sprint-id="${id}"]`
-                );
+            for (const container of containers) {
+                if (!isVisible(container)) {
+                    continue;
+                }
 
-            if (!match) {
-                match =
-                    document.querySelector(
-                        `[data-id="${id}"]`
+                const allItems =
+                    container.querySelectorAll(
+                        '[data-sprint-id], [data-id], [data-value], [role="option"], .aui-ss-option, .suggestion, .ghx-sprint-option, .sprint-item, li[class*="sprint"], li'
                     );
+
+                for (const item of allItems) {
+
+                    const currentId =
+                        item.getAttribute(
+                            'data-sprint-id'
+                        ) ||
+                        item.getAttribute(
+                            'data-id'
+                        ) ||
+                        item.getAttribute(
+                            'data-value'
+                        );
+
+                    if (
+                        String(currentId) ===
+                        String(id) &&
+                        isVisible(item)
+                    ) {
+                        return item;
+                    }
+
+                    if (
+                        item.textContent &&
+                        item.textContent.includes(String(id)) &&
+                        isVisible(item)
+                    ) {
+                        return item;
+                    }
+                }
             }
 
-            if (match) {
-                return match;
-            }
+            await sleep(100);
+        }
 
-            const allItems =
+        const visibleMatches =
+            Array.from(
                 document.querySelectorAll(
-                    '[role="option"], .ghx-sprint-option, .sprint-item, li[class*="sprint"]'
-                );
-
-            for (const item of allItems) {
-
+                    '[data-sprint-id], [data-id], [data-value], [role="option"], .aui-ss-option, .suggestion, .ghx-sprint-option, .sprint-item, li[class*="sprint"], li'
+                )
+            ).filter(item => {
                 const currentId =
                     item.getAttribute(
                         'data-sprint-id'
@@ -290,18 +467,18 @@
                         'data-value'
                     );
 
-                if (
-                    String(currentId) ===
-                    String(id)
-                ) {
-                    return item;
-                }
-            }
+                return (
+                    isVisible(item) &&
+                    (
+                        String(currentId) === String(id) ||
+                        (item.textContent || '').includes(String(id))
+                    )
+                );
+            });
 
-            await sleep(100);
-        }
-
-        return null;
+        return visibleMatches.length === 1
+            ? visibleMatches[0]
+            : null;
     }
 
     async function selectSprintById(
@@ -316,39 +493,95 @@
             return false;
         }
 
-        const dialogReady =
+        const dialogs =
             await waitForDialog();
 
-        if (!dialogReady) {
-            return false;
+        if (!dialogs || !dialogs.length) {
+            console.warn(
+                'Sprint editor dialog did not open'
+            );
+            return await setSprintViaAPI(sprintId);
         }
 
         const sprintItem =
             await findSprintById(
-                sprintId
+                sprintId,
+                dialogs
             );
 
         if (!sprintItem) {
-            return false;
+            console.warn(
+                `Could not find a visible option for sprint ID ${sprintId}`
+            );
+            return await setSprintViaAPI(sprintId);
         }
 
         sprintItem.click();
 
-        await sleep(800);
+        await waitForDialogClose();
 
-        const field =
-            getSprintValueField();
+        const selected =
+            await waitForSprintValue(
+                value =>
+                    matchesSprintNumber(value, sprintNumber),
+                3000,
+                true
+            );
 
-        if (
-            field &&
-            field.textContent.includes(
-                String(sprintNumber)
-            )
-        ) {
+        if (!selected) {
+            console.warn(
+                `Sprint ${sprintNumber} was not confirmed in the field`
+            );
+        }
+
+        if (selected) {
             return true;
         }
 
-        return true;
+        console.warn(
+            'Sprint change was not confirmed after selecting the dialog option; trying Jira REST API'
+        );
+        return await setSprintViaAPI(sprintId);
+    }
+
+    async function setSprintViaAPI(sprintId) {
+        const issueKey =
+            window.location.pathname.split('/').pop();
+
+        if (!issueKey) {
+            console.warn('Could not determine Jira issue key for Sprint update');
+            return false;
+        }
+
+        try {
+            const response = await fetch(
+                `/rest/api/2/issue/${issueKey}`,
+                {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify({
+                        fields: {
+                            [CONFIG.sprintFieldId]: Number(sprintId)
+                        }
+                    })
+                }
+            );
+
+            if (!response.ok) {
+                console.warn(
+                    `Jira Sprint update failed with HTTP ${response.status}`
+                );
+                return false;
+            }
+
+            return true;
+        } catch (error) {
+            console.error('Jira Sprint API error:', error);
+            return false;
+        }
     }
 
     async function assignSprint(
@@ -363,11 +596,16 @@
 
             const success =
                 await selectSprintByName(
-                    sprint.displayName
+                    sprint.displayName,
+                    sprint.number
                 );
 
-            if (success) {
+            if (success === true) {
                 return true;
+            }
+
+            if (success === null) {
+                return false;
             }
 
             console.warn(
