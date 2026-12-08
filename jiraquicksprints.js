@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Jira Sprint Helper
-// @version      1.6
+// @version      1.0.6
 // @description  Sprint assignment and change streamlined
 // ==/UserScript==
 
