@@ -5,12 +5,12 @@
 // ==/UserScript==
 
 // Changelog:
-// 1.1 - Confirm sprint selections and scope interactions to visible Sprint controls.
-// 1.2 - Preserve opening the Jira edit dialog when the Sprint field is absent.
-// 1.3 - Find sprint options in the field's visible suggestion overlay.
-// 1.4 - Activate the field-local edit icon for populated Sprint values.
-// 1.5 - Restore the working field click path and allow a unique visible ID match.
-// 1.6 - Restore sprint-ID text matching and Jira REST fallback for changes.
+// 1.0.1 - Confirm sprint selections and scope interactions to visible Sprint controls.
+// 1.0.2 - Preserve opening the Jira edit dialog when the Sprint field is absent.
+// 1.0.3 - Find sprint options in the field's visible suggestion overlay.
+// 1.0.4 - Activate the field-local edit icon for populated Sprint values.
+// 1.0.5 - Restore the working field click path and allow a unique visible ID match.
+// 1.0.6 - Restore sprint-ID text matching and Jira REST fallback for changes.
 
 (function () {
     'use strict';
@@ -100,7 +100,7 @@
     function isSprintFieldEmpty() {
         const field = getSprintValueField();
 
-        return !field?.textContent?.trim();
+        return !String(field?.textContent || '').trim();
     }
 
     async function openSprintEditor() {
