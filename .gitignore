@@ -1,4 +1,11 @@
+# Pycharm
 .idea/
 .venv/
+
+# Personal
 /jiraquicksprints_ready.js
 /sprints db.js
+
+# Python cache
+__pycache__/
+*.pyc
