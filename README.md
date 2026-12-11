@@ -4,7 +4,7 @@ I have zero programming experience. I only have basic system administration / he
 
 # Jira Quick Sprints
 
-Quickly set / change the sprint in a JIRA ticket
+Quickly set / change sprints and fixversions in a JIRA ticket
 
 # Requirements
 
@@ -16,5 +16,3 @@ User JavaScript and CSS Chrome Extension - https://chromewebstore.google.com/det
 - add Fix Versions as plain-text lines in `CONFIG.fixVersions`: use `# Group name` for a section heading and `ID | Version name` for each version; each button clears Due Date first, then replaces the ticket's current Fix Version
 - in the URL pattern field on the upper part of the screen, add "https://jira.yourproject.net/browse/*" depending on your project Jira infrastructure
 - open a Jira ticket and Ctrl+F5 to check if the window has appeared
-
-
