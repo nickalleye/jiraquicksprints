@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Jira Sprint Helper
-// @version      1.1.3
+// @version      1.1.4
 // @description  Sprint and Fix Version assignment streamlined
 // ==/UserScript==
 
@@ -15,6 +15,7 @@
 // 1.1.1 - Group configurable Fix Versions in an easy-to-edit text list.
 // 1.1.2 - Clear Due Date before changing Fix Version.
 // 1.1.3 - Add a collapsible helper panel.
+// 1.1.4 - Remove the redundant Fix Version section heading.
 
 (function () {
     'use strict';
@@ -1058,16 +1059,6 @@ M-44342324222 | 11.0
             margin:10px 0;
         `;
         content.appendChild(divider);
-
-        const fixVersionHeader = document.createElement('div');
-        fixVersionHeader.textContent = 'Fix Version';
-        fixVersionHeader.style.cssText = `
-            margin:0 0 5px;
-            color:#172B4D;
-            font-size:12px;
-            font-weight:600;
-        `;
-        content.appendChild(fixVersionHeader);
 
         const fixVersionConfig = parseFixVersionConfig();
 
