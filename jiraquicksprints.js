@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Jira Sprint Helper
-// @version      1.0.6
-// @description  Sprint assignment and change streamlined
+// @version      1.1.4
+// @description  Sprint and Fix Version assignment streamlined
 // ==/UserScript==
 
 // Changelog:
@@ -11,6 +11,11 @@
 // 1.0.4 - Activate the field-local edit icon for populated Sprint values.
 // 1.0.5 - Restore the working field click path and allow a unique visible ID match.
 // 1.0.6 - Restore sprint-ID text matching and Jira REST fallback for changes.
+// 1.1.0 - Add Fix Version controls using Jira REST API updates.
+// 1.1.1 - Group configurable Fix Versions in an easy-to-edit text list.
+// 1.1.2 - Clear Due Date before changing Fix Version.
+// 1.1.3 - Add a collapsible helper panel.
+// 1.1.4 - Remove the redundant Fix Version section heading.
 
 (function () {
     'use strict';
@@ -59,7 +64,15 @@
                 displayName: 'Sprint 06',
                 id: 1116
             }
-        ]
+        ],
+
+        // Add group headings with # and versions as: ID | Version name.
+        // Replace these example IDs with the actual Fix Version IDs from Jira.
+        fixVersions: `
+# Releases
+M-44342324234 | 10.0
+M-44342324222 | 11.0
+`
     };
 
     const sleep = (ms) =>
@@ -584,6 +597,130 @@
         }
     }
 
+    async function setFixVersionsViaAPI(versionId) {
+        const issueKey =
+            window.location.pathname.split('/').filter(Boolean).pop();
+
+        if (!issueKey) {
+            return {
+                success: false,
+                error: 'Could not determine Jira issue key'
+            };
+        }
+
+        let dueDateCleared = false;
+
+        try {
+            const issueUrl =
+                `/rest/api/2/issue/${encodeURIComponent(issueKey)}`;
+            const requestOptions = fields => ({
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ fields })
+            });
+
+            const dueDateResponse = await fetch(
+                issueUrl,
+                requestOptions({ duedate: null })
+            );
+
+            if (!dueDateResponse.ok) {
+                return {
+                    success: false,
+                    error: `Could not clear Due Date (HTTP ${dueDateResponse.status}${dueDateResponse.statusText ? ` ${dueDateResponse.statusText}` : ''})`
+                };
+            }
+            dueDateCleared = true;
+
+            const fixVersionResponse = await fetch(
+                issueUrl,
+                requestOptions({
+                    fixVersions: [
+                        { id: String(versionId) }
+                    ]
+                })
+            );
+
+            if (!fixVersionResponse.ok) {
+                return {
+                    success: false,
+                    error: `Due Date was cleared, but Jira could not set Fix Version (HTTP ${fixVersionResponse.status}${fixVersionResponse.statusText ? ` ${fixVersionResponse.statusText}` : ''})`
+                };
+            }
+
+            return { success: true };
+        } catch (error) {
+            return {
+                success: false,
+                error: dueDateCleared
+                    ? `Due Date was cleared, but Fix Version update failed: ${error.message || 'Network request failed'}`
+                    : `Could not clear Due Date: ${error.message || 'Network request failed'}`
+            };
+        }
+    }
+
+    function parseFixVersionConfig() {
+        const groups = [];
+        const errors = [];
+        let currentGroup = null;
+
+        CONFIG.fixVersions.split(/\r?\n/).forEach((rawLine, index) => {
+            const line = rawLine.trim();
+
+            if (!line || line.startsWith('//')) {
+                return;
+            }
+
+            if (line.startsWith('#')) {
+                const label = line.slice(1).trim();
+
+                if (!label) {
+                    errors.push(`Line ${index + 1}: group name is missing`);
+                    currentGroup = null;
+                    return;
+                }
+
+                currentGroup = {
+                    label,
+                    versions: []
+                };
+                groups.push(currentGroup);
+                return;
+            }
+
+            const separatorIndex = line.indexOf('|');
+            const id = separatorIndex < 0
+                ? ''
+                : line.slice(0, separatorIndex).trim();
+            const label = separatorIndex < 0
+                ? ''
+                : line.slice(separatorIndex + 1).trim();
+
+            if (!/^[A-Za-z0-9_-]+$/.test(id) || !label) {
+                errors.push(`Line ${index + 1}: use ID | Version name`);
+                return;
+            }
+
+            if (!currentGroup) {
+                currentGroup = {
+                    label: 'Fix Version',
+                    versions: []
+                };
+                groups.push(currentGroup);
+            }
+
+            currentGroup.versions.push({ id, label });
+        });
+
+        return {
+            groups: groups.filter(group => group.versions.length),
+            errors
+        };
+    }
+
     async function assignSprint(
         sprint
     ) {
@@ -740,6 +877,73 @@
         return btn;
     }
 
+    function createFixVersionButton(version) {
+        const btn = document.createElement('button');
+        btn.textContent = version.label;
+        btn.title = `Set Fix Version: ${version.label}`;
+        btn.style.cssText = `
+            display:block;
+            width:100%;
+            margin:5px 0;
+            padding:6px 8px;
+            background:#F4F5F7;
+            border:none;
+            border-radius:4px;
+            cursor:pointer;
+            font-size:11px;
+            text-align:left;
+            transition:.2s;
+            font-family:monospace;
+            white-space:nowrap;
+            overflow:hidden;
+            text-overflow:ellipsis;
+        `;
+
+        btn.addEventListener('mouseenter', () => {
+            if (!btn.disabled) {
+                btn.style.background = '#EBECF0';
+            }
+        });
+
+        btn.addEventListener('mouseleave', () => {
+            if (!btn.disabled) {
+                btn.style.background = '#F4F5F7';
+            }
+        });
+
+        btn.addEventListener('click', async () => {
+            const originalLabel = version.label;
+            btn.textContent = '⏳';
+            btn.disabled = true;
+
+            const result = await setFixVersionsViaAPI(version.id);
+
+            if (result.success) {
+                btn.textContent = '✅';
+                btn.title = `Fix Version set: ${version.label}`;
+                btn.style.background = '#36B37E';
+                btn.style.color = 'white';
+                setTimeout(() => location.reload(), 800);
+                return;
+            }
+
+            btn.textContent = '❌';
+            btn.title = `Update failed: ${result.error}`;
+            btn.style.background = '#FF5630';
+            btn.style.color = 'white';
+
+            setTimeout(() => {
+                btn.textContent = originalLabel;
+                btn.title = `Set Fix Version: ${version.label}`;
+                btn.disabled = false;
+                btn.style.background = '#F4F5F7';
+                btn.style.color = '';
+            }, 3000);
+        });
+
+        return btn;
+    }
+
     function createSprintPanel() {
 
         if (
@@ -766,6 +970,7 @@
             background:white;
             border:1px solid #DFE1E6;
             border-radius:8px;
+            overflow:hidden;
             box-shadow:0 4px 12px rgba(0,0,0,.15);
             width:170px;
             font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
@@ -776,17 +981,41 @@
                 'div'
             );
 
-        header.textContent =
-            '📋 Sprint Helper';
-
         header.style.cssText = `
-            padding:12px;
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            padding:8px 10px;
             background:#0052CC;
             color:white;
             border-radius:8px 8px 0 0;
             font-weight:600;
             font-size:14px;
         `;
+
+        const headerTitle = document.createElement('span');
+        headerTitle.textContent = '📋 Sprint Helper';
+        header.appendChild(headerTitle);
+
+        const toggleButton = document.createElement('button');
+        toggleButton.type = 'button';
+        toggleButton.textContent = '−';
+        toggleButton.title = 'Collapse panel';
+        toggleButton.setAttribute('aria-label', 'Collapse panel');
+        toggleButton.setAttribute('aria-expanded', 'true');
+        toggleButton.style.cssText = `
+            width:24px;
+            height:24px;
+            padding:0;
+            border:0;
+            border-radius:4px;
+            background:transparent;
+            color:white;
+            cursor:pointer;
+            font-size:18px;
+            line-height:1;
+        `;
+        header.appendChild(toggleButton);
 
         panel.appendChild(
             header
@@ -799,6 +1028,17 @@
 
         content.style.cssText =
             'padding:10px;';
+        content.id = `${CONFIG.panelId}-content`;
+        toggleButton.setAttribute('aria-controls', content.id);
+
+        toggleButton.addEventListener('click', () => {
+            content.hidden = !content.hidden;
+            const isExpanded = !content.hidden;
+            toggleButton.textContent = isExpanded ? '−' : '+';
+            toggleButton.title = isExpanded ? 'Collapse panel' : 'Expand panel';
+            toggleButton.setAttribute('aria-label', toggleButton.title);
+            toggleButton.setAttribute('aria-expanded', String(isExpanded));
+        });
 
         CONFIG.sprints.forEach(
             sprint => {
@@ -811,6 +1051,56 @@
 
             }
         );
+
+        const divider = document.createElement('hr');
+        divider.style.cssText = `
+            border:0;
+            border-top:1px solid #DFE1E6;
+            margin:10px 0;
+        `;
+        content.appendChild(divider);
+
+        const fixVersionConfig = parseFixVersionConfig();
+
+        fixVersionConfig.groups.forEach(group => {
+            const groupHeader = document.createElement('div');
+            groupHeader.textContent = group.label;
+            groupHeader.style.cssText = `
+                margin:8px 0 4px;
+                color:#6B778C;
+                font-size:11px;
+                font-weight:600;
+            `;
+            content.appendChild(groupHeader);
+
+            group.versions.forEach(version => {
+                content.appendChild(
+                    createFixVersionButton(version)
+                );
+            });
+        });
+
+        if (!fixVersionConfig.groups.length && !fixVersionConfig.errors.length) {
+            const hint = document.createElement('div');
+            hint.textContent = 'Add groups and versions in CONFIG';
+            hint.style.cssText = `
+                color:#6B778C;
+                font-size:11px;
+                padding:4px 0;
+            `;
+            content.appendChild(hint);
+        }
+
+        fixVersionConfig.errors.forEach(error => {
+            const errorMessage = document.createElement('div');
+            errorMessage.textContent = error;
+            errorMessage.style.cssText = `
+                color:#BF2600;
+                font-size:10px;
+                padding:3px 0;
+            `;
+            content.appendChild(errorMessage);
+        });
 
         panel.appendChild(
             content
